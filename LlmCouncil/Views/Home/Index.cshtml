@@ -140,14 +140,9 @@
                 selectedModels.push($(this).val());
             });
 
-            // Ensure Chief Justice is in the list
-            if (!selectedModels.includes(chiefJustice)) {
-                selectedModels.push(chiefJustice);
-            }
-
-            // Ensure we have at least one valid model (which we do if CJ is selected)
+            // Ensure we have at least one valid model
             if (selectedModels.length === 0) {
-                 alert("Please select a Presiding Chief Justice."); // Should be caught above, but safety
+                 alert("Please select at least one Council Member.");
                  return;
             }
 
@@ -179,7 +174,7 @@
 
         async function querySingleModel(model, prompt, safeId) {
             try {
-                const response = await axios.post('/Home/QueryModel', {
+                const response = await axios.post('/Home/PhaseOne', {
                     model: model,
                     prompt: prompt
                 });

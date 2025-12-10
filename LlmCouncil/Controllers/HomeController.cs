@@ -21,7 +21,7 @@ public class HomeController : Controller
     public IActionResult Index()
     {
         var models = _configuration.GetSection("OpenRouter:Models").Get<List<string>>() ?? new List<string>();
-        
+
         var viewModel = new HomeViewModel
         {
             AvailableModels = models
@@ -31,7 +31,7 @@ public class HomeController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> QueryModel([FromBody] QueryRequest request)
+    public async Task<IActionResult> PhaseOne([FromBody] QueryRequest request)
     {
         // 1. Try to get key from Cookie
         string? apiKey = Request.Cookies["openRouterKey"];
@@ -49,7 +49,18 @@ public class HomeController : Controller
 
         try
         {
-            var result = await _openRouterService.QueryModelAsync(request.Model, request.Prompt, apiKey);
+            
+            string formattedPrompt = $@"You are part of an elite council of the world's sharpest minds.
+
+Answer the user's question in 2–5 ultra-concise, high-density sentences only.
+No greeting, no disclaimer, no hedging, no 'it depends', no 'as an AI', no moralising, or meta-commentary.
+Write exactly like the final Wikipedia paragraph on the topic would read — factual, dense, authoritative.
+
+Question: {request.Prompt}
+
+Answer:";
+
+            var result = await _openRouterService.QueryModelAsync(request.Model, formattedPrompt, apiKey);
             return Content(result, "application/json");
         }
         catch (HttpRequestException ex)
@@ -57,8 +68,6 @@ public class HomeController : Controller
             return StatusCode(500, new { error = ex.Message });
         }
     }
-
-
 
     public IActionResult Privacy()
     {

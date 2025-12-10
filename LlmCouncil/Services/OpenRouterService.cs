@@ -17,7 +17,7 @@ public class OpenRouterService : IOpenRouterService
     {
         var url = _configuration["OpenRouter:BaseUrl"];
         var requestMessage = new HttpRequestMessage(HttpMethod.Post, url);
-        
+
         requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         // requestMessage.Headers.Add("HTTP-Referer", "https://llmcouncil.local"); // Optional
 
