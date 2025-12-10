@@ -2,6 +2,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+builder.Services.AddHttpClient<LlmCouncil.Services.IOpenRouterService, LlmCouncil.Services.OpenRouterService>();
 
 var app = builder.Build();
 

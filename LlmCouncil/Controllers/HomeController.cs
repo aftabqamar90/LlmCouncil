@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using LlmCouncil.Models;
+using LlmCouncil.Services;
 
 namespace LlmCouncil.Controllers;
 
@@ -8,11 +9,13 @@ public class HomeController : Controller
 {
     private readonly ILogger<HomeController> _logger;
     private readonly IConfiguration _configuration;
+    private readonly IOpenRouterService _openRouterService;
 
-    public HomeController(ILogger<HomeController> logger, IConfiguration configuration)
+    public HomeController(ILogger<HomeController> logger, IConfiguration configuration, IOpenRouterService openRouterService)
     {
         _logger = logger;
         _configuration = configuration;
+        _openRouterService = openRouterService;
     }
 
     public IActionResult Index()
@@ -44,35 +47,18 @@ public class HomeController : Controller
             return BadRequest(new { error = "API Key not configured. Please set it in the UI (Key icon) or appsettings.json." });
         }
 
-        using var client = new HttpClient();
-        client.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
-        // client.DefaultRequestHeaders.Add("HTTP-Referer", "https://llmcouncil.local"); // Optional for OpenRouter ranking
-
-        var payload = new
+        try
         {
-            model = request.Model,
-            messages = new[]
-            {
-                new { role = "user", content = request.Prompt }
-            }
-        };
-
-        var response = await client.PostAsJsonAsync("https://openrouter.ai/api/v1/chat/completions", payload);
-        var responseString = await response.Content.ReadAsStringAsync();
-
-        if (!response.IsSuccessStatusCode)
-        {
-            return StatusCode((int)response.StatusCode, responseString);
+            var result = await _openRouterService.QueryModelAsync(request.Model, request.Prompt, apiKey);
+            return Content(result, "application/json");
         }
-
-        return Content(responseString, "application/json");
+        catch (HttpRequestException ex)
+        {
+            return StatusCode(500, new { error = ex.Message });
+        }
     }
 
-    public class QueryRequest
-    {
-        public string Model { get; set; }
-        public string Prompt { get; set; }
-    }
+
 
     public IActionResult Privacy()
     {
