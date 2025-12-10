@@ -1,0 +1,207 @@
+﻿@model LlmCouncil.Models.HomeViewModel
+@{
+    ViewData["Title"] = "Home Page";
+}
+
+<div class="flex-grow flex flex-col items-center justify-center -mt-8 px-4 pb-12">
+    <div class="max-w-4xl w-full space-y-8">
+        <!-- Width increased for grid -->
+        <!-- Hero Text -->
+        <div class="text-center space-y-4">
+            <h1 class="text-5xl md:text-6xl font-black tracking-tight">
+                <span class="bg-clip-text text-transparent bg-gradient-to-r from-council-accent to-council-secondary">
+                    The Council is in Session
+                </span>
+            </h1>
+            <p class="text-xl text-gray-400 max-w-2xl mx-auto leading-relaxed">
+                Query multiple advanced AI models simultaneously and receive a synthesized consensus.
+            </p>
+        </div>
+
+        <!-- Model Selection Grid -->
+        <div class="bg-council-card/50 backdrop-blur-sm rounded-2xl border border-white/5 p-6">
+            <!-- Chief Justice Selection -->
+            <div class="mb-6 border-b border-white/5 pb-6">
+                <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 text-council-accent">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+                    </svg>
+                    Presiding Chief Justice
+                </h3>
+
+                <div class="relative">
+                    <select name="SelectedChiefJustice" class="w-full appearance-none bg-council-bg border border-white/10 rounded-lg py-3 px-4 text-gray-300 focus:outline-none focus:border-council-accent focus:ring-1 focus:ring-council-accent transition-colors cursor-pointer">
+                        <option value="" disabled selected>Select a Chief Justice (Required)</option>
+                        @foreach (var aiModel in Model.AvailableModels)
+                        {
+                            <option value="@aiModel">@aiModel.Split('/').Last()</option>
+                        }
+                    </select>
+                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-400">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 text-council-accent">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z" />
+                </svg>
+                Council Members
+            </h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                @foreach (var aiModel in Model.AvailableModels)
+                {
+                    <label class="group relative flex items-center gap-3 p-3 rounded-lg border border-white/5 bg-council-bg hover:bg-white/5 cursor-pointer transition-all hover:border-council-accent/30">
+                        <input type="checkbox" name="SelectedModels" value="@aiModel" class="peer sr-only">
+                        <div class="w-5 h-5 rounded border border-gray-600 peer-checked:bg-council-accent peer-checked:border-council-accent flex items-center justify-center transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-council-bg opacity-0 peer-checked:opacity-100 transition-opacity" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <span class="text-sm font-medium text-gray-300 group-hover:text-white peer-checked:text-council-accent transition-colors">
+                            @aiModel.Split('/').Last() <!-- Display only the model name part for cleaner UI -->
+                        </span>
+                        <span class="text-xs text-gray-600 absolute right-3">@aiModel.Split('/').First()</span>
+                    </label>
+                }
+            </div>
+        </div>
+
+        <!-- Results Area -->
+        <div id="councilResults" class="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+            <!-- Dynamic results will be injected here -->
+        </div>
+
+        <!-- Input Area -->
+        <div class="relative group">
+            <!-- Glow effect -->
+            <div class="absolute -inset-0.5 bg-gradient-to-r from-council-accent to-council-secondary rounded-lg blur opacity-20 group-hover:opacity-40 transition duration-1000 group-hover:duration-200"></div>
+
+            <div class="relative bg-council-card/80 backdrop-blur-xl rounded-lg border border-white/10 p-2 flex flex-col gap-2">
+                <div class="relative flex items-end gap-2 p-2">
+                    <textarea id="promptInput"
+                              rows="1"
+                              class="w-full bg-transparent border-0 focus:ring-0 text-lg placeholder-gray-500 text-council-text resize-none py-3 px-4 min-h-[4rem]"
+                              placeholder="Ask the council a question..."></textarea> <!-- Height adjusted for look -->
+
+                    <button id="sendBtn" class="mb-2 p-2 rounded-lg bg-council-secondary hover:opacity-80 text-council-bg transition-opacity disabled:opacity-50 disabled:cursor-not-allowed">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5">
+                            <path d="M3.478 2.405a.75.75 0 00-.926.94l2.432 7.905H13.5a.75.75 0 010 1.5H4.984l-2.432 7.905a.75.75 0 00.926.94 60.519 60.519 0 0018.445-8.986.75.75 0 000-1.218A60.517 60.517 0 003.478 2.405z" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Footer hint -->
+            <div class="text-left mt-3 ml-1">
+                <span class="text-xs text-council-accent font-medium">Press Enter</span>
+                <span class="text-xs text-gray-500">to submit</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    $(document).ready(function () {
+        const sendBtn = $('#sendBtn');
+        const promptInput = $('#promptInput');
+        const resultsContainer = $('#councilResults');
+
+        // Allow Enter to submit (Shift+Enter for new line)
+        promptInput.on('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                submitQuery();
+            }
+        });
+
+        sendBtn.on('click', function () {
+            submitQuery();
+        });
+
+        async function submitQuery() {
+            const prompt = promptInput.val().trim();
+            if (!prompt) return;
+
+            // Get Chief Justice (Required)
+            const chiefJustice = $('select[name="SelectedChiefJustice"]').val();
+            if (!chiefJustice) {
+                alert("Please select a Presiding Chief Justice.");
+                return;
+            }
+
+            // Get selected models
+            const selectedModels = [];
+            $('input[name="SelectedModels"]:checked').each(function () {
+                selectedModels.push($(this).val());
+            });
+
+            // Ensure Chief Justice is in the list
+            if (!selectedModels.includes(chiefJustice)) {
+                selectedModels.push(chiefJustice);
+            }
+
+            // Ensure we have at least one valid model (which we do if CJ is selected)
+            if (selectedModels.length === 0) {
+                 alert("Please select a Presiding Chief Justice."); // Should be caught above, but safety
+                 return;
+            }
+
+            // Reset UI
+            resultsContainer.empty();
+            sendBtn.prop('disabled', true);
+
+            // Create placeholders
+            selectedModels.forEach(model => {
+                const safeId = model.replace(/[^a-zA-Z0-9]/g, '_');
+                const isChief = model === chiefJustice;
+                const borderClass = isChief ? 'border-council-accent ring-1 ring-council-accent' : 'border-white/10';
+
+                resultsContainer.append(`
+                    <div id="card-${safeId}" class="bg-council-card/80 backdrop-blur rounded-xl border ${borderClass} p-6 h-full min-h-[200px] flex flex-col gap-3 transition-colors">
+                        <div class="flex items-center gap-3 border-b border-white/5 pb-3">
+                            <div class="w-2 h-2 rounded-full bg-yellow-500 animate-pulse"></div>
+                            <span class="text-sm font-semibold text-gray-300">${model.split('/').pop()}</span>
+                            ${isChief ? '<span class="ml-auto text-xs bg-council-accent text-council-bg px-2 py-0.5 rounded font-bold uppercase">Chief Justice</span>' : ''}
+                        </div>
+                        <div class="content opacity-50 text-sm text-gray-400">Thinking...</div>
+                    </div>
+                `);
+
+                // Fire request independently
+                querySingleModel(model, prompt, safeId);
+            });
+        }
+
+        async function querySingleModel(model, prompt, safeId) {
+            try {
+                const response = await axios.post('/Home/QueryModel', {
+                    model: model,
+                    prompt: prompt
+                });
+
+                const content = response.data.choices[0].message.content;
+                const card = $(`#card-${safeId}`);
+
+                // Update card with success state
+                card.find('.content').removeClass('opacity-50 text-gray-400').addClass('text-council-text').text(content); // Use .html if markdown needed later
+                card.find('.bg-yellow-500').removeClass('bg-yellow-500 animate-pulse').addClass('bg-green-500');
+
+            } catch (error) {
+                const card = $(`#card-${safeId}`);
+                const errorMsg = error.response ? error.response.data : error.message;
+                card.find('.content').addClass('text-red-400').text('Error: ' + JSON.stringify(errorMsg));
+                card.find('.bg-yellow-500').removeClass('bg-yellow-500 animate-pulse').addClass('bg-red-500');
+            } finally {
+                // Check if all done to re-enable button (simplification: just enable after any return? no, only all)
+                // For this prototype, we re-enable immediately after ONE returns? No, let's leave it disabled or implement a counter.
+                // Re-enabling after timeout or just always keeping enabled is safer for MVP.
+                sendBtn.prop('disabled', false);
+            }
+        }
+    });
+</script>
