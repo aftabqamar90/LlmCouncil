@@ -168,8 +168,30 @@
                 `);
 
                 // Fire request independently
-                querySingleModel(model, prompt, safeId);
+                // querySingleModel(model, prompt, safeId); -- OLD
             });
+
+            // Fire all requests and wait
+            const promises = selectedModels.map(model => {
+                const safeId = model.replace(/[^a-zA-Z0-9]/g, '_');
+                return querySingleModel(model, prompt, safeId);
+            });
+
+            const results = await Promise.all(promises);
+            
+            // Build Answers Map
+            const answersMap = {};
+            results.forEach(res => {
+                if (res) answersMap[res.model] = res.answer;
+            });
+
+            // Start Phase 2 if we have answers
+            if (Object.keys(answersMap).length > 0) {
+                 await startPhaseTwo(prompt, answersMap);
+            }
+
+            // Re-enable button
+            sendBtn.prop('disabled', false);
         }
 
         async function querySingleModel(model, prompt, safeId) {
@@ -183,20 +205,113 @@
                 const card = $(`#card-${safeId}`);
 
                 // Update card with success state
-                card.find('.content').removeClass('opacity-50 text-gray-400').addClass('text-council-text').text(content); // Use .html if markdown needed later
+                card.find('.content').removeClass('opacity-50 text-gray-400').addClass('text-council-text').text(content); 
                 card.find('.bg-yellow-500').removeClass('bg-yellow-500 animate-pulse').addClass('bg-green-500');
+
+                // Track completion
+                return { model: model, answer: content };
 
             } catch (error) {
                 const card = $(`#card-${safeId}`);
                 const errorMsg = error.response ? error.response.data : error.message;
                 card.find('.content').addClass('text-red-400').text('Error: ' + JSON.stringify(errorMsg));
                 card.find('.bg-yellow-500').removeClass('bg-yellow-500 animate-pulse').addClass('bg-red-500');
-            } finally {
-                // Check if all done to re-enable button (simplification: just enable after any return? no, only all)
-                // For this prototype, we re-enable immediately after ONE returns? No, let's leave it disabled or implement a counter.
-                // Re-enabling after timeout or just always keeping enabled is safer for MVP.
-                sendBtn.prop('disabled', false);
+                return null;
             }
         }
     });
+
+// Updated Phase 2 logic to handle JSON response and store reviews
+    async function startPhaseTwo(prompt, answersMap) {
+        const resultsContainer = $('#councilResults');
+        // Add divider for Phase 2
+        resultsContainer.append(`
+            <div class="col-span-full border-t border-white/10 my-4 pt-4 text-center">
+                <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">Phase 2: Peer Review & Ranking</h3>
+                <div class="animate-pulse text-council-accent text-xs">Councillors are reviewing each other's answers...</div>
+            </div>
+        `);
+
+        // Global object to collect reviews per judge
+        window.phaseTwoReviews = {};
+
+        const promises = Object.keys(answersMap).map(judgeModel => {
+            const judgeId = judgeModel.replace(/[^a-zA-Z0-9]/g, '_');
+            // Append ranking card placeholder
+            resultsContainer.append(`
+                <div id="rank-card-${judgeId}" class="bg-council-card/80 backdrop-blur rounded-xl border border-white/10 p-6 flex flex-col gap-3">
+                    <div class="flex items-center gap-3 border-b border-white/5 pb-3">
+                        <span class="text-xs text-gray-400 uppercase">Judge</span>
+                        <span class="text-sm font-semibold text-council-accent">${judgeModel.split('/').pop()}</span>
+                    </div>
+                    <div class="ranking-content opacity-50 text-sm text-gray-400">Reviewing answers...</div>
+                </div>
+            `);
+            return queryPhaseTwo(judgeModel, prompt, answersMap, judgeId);
+        });
+        await Promise.all(promises);
+        // After all judges have responded, trigger Phase 3
+        await startPhaseThree(prompt, answersMap);
+    }
+
+    async function queryPhaseTwo(judgeModel, prompt, answersMap, judgeId) {
+        try {
+            const response = await axios.post('/Home/PhaseTwo', {
+                JudgeModel: judgeModel,
+                Question: prompt,
+                Answers: answersMap
+            });
+            // Expect JSON { scores: "...", review: "..." }
+            const data = response.data;
+            const card = $(`#rank-card-${judgeId}`);
+            // Show the scores (formatted list) in the card
+            card.find('.ranking-content')
+                .removeClass('opacity-50 text-gray-400')
+                .addClass('text-white font-mono text-sm')
+                .text(data.scores);
+            // Store the raw review for Phase 3 synthesis
+            window.phaseTwoReviews[judgeModel] = data.review;
+        } catch (error) {
+            const card = $(`#rank-card-${judgeId}`);
+            card.find('.ranking-content').addClass('text-red-400').text('Failed to rank.');
+        }
+    }
+
+    // Phase 3: Chairman synthesis
+    async function startPhaseThree(prompt, answersMap) {
+        const resultsContainer = $('#councilResults');
+        // Add divider for Phase 3
+        resultsContainer.append(`
+            <div class="col-span-full border-t border-white/10 my-4 pt-4 text-center">
+                <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">Phase 3: Final Synthesis</h3>
+                <div class="animate-pulse text-council-accent text-xs">Chief Justice is synthesizing the council's wisdom...</div>
+            </div>
+        `);
+        const synthesisId = 'synthesis-card';
+        resultsContainer.append(`
+            <div id="${synthesisId}" class="bg-council-card/80 backdrop-blur rounded-xl border border-white/10 p-6 flex flex-col gap-3">
+                <div class="flex items-center gap-3 border-b border-white/5 pb-3">
+                    <span class="text-xs text-gray-400 uppercase">Chief Justice</span>
+                    <span class="text-sm font-semibold text-council-accent">${$('select[name=\"SelectedChiefJustice\"]').val().split('/').pop()}</span>
+                </div>
+                <div class="synthesis-content opacity-50 text-sm text-gray-400">Synthesizing...</div>
+            </div>
+        `);
+        try {
+            const synthesisRequest = {
+                ChiefJusticeModel: $('select[name=\"SelectedChiefJustice\"]').val(),
+                Question: prompt,
+                PhaseOneAnswers: answersMap,
+                PhaseTwoReviews: window.phaseTwoReviews
+            };
+            const response = await axios.post('/Home/PhaseThree', synthesisRequest);
+            const finalText = response.data; // backend returns raw content
+            $(`#${synthesisId} .synthesis-content`)
+                .removeClass('opacity-50 text-gray-400')
+                .addClass('text-white')
+                .text(finalText);
+        } catch (error) {
+            $(`#${synthesisId} .synthesis-content`).addClass('text-red-400').text('Synthesis failed.');
+        }
+    }
 </script>
