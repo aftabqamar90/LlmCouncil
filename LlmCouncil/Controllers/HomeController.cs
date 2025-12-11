@@ -4,6 +4,9 @@ using LlmCouncil.Models;
 using LlmCouncil.Services;
 using LlmCouncil.Models.DTOs.Home;
 using System.Collections.Generic;
+using Microsoft.AspNetCore.Http.HttpResults;
+using System.Diagnostics.Metrics;
+using System.Reflection;
 
 namespace LlmCouncil.Controllers;
 
@@ -65,6 +68,7 @@ public class HomeController : Controller
     }
 
     [HttpPost]
+    [HttpPost]
     public async Task<IActionResult> PhaseTwo([FromBody] ReviewRequest request)
     {
         // 1. Get API Key
@@ -80,74 +84,134 @@ public class HomeController : Controller
         }
 
         // 2. Anonymize and Construct Prompt
-        var aliases = new Dictionary<string, string>(); // ModelName -> Alias (Model A)
-        var reverseAliases = new Dictionary<string, string>(); // Alias -> ModelName
+        var aliases = new Dictionary<string, string>();
+        var reverseAliases = new Dictionary<string, string>();
         var aliasList = new List<string>();
-
+        var exampleRankingParts = new List<string>();
         char currentAlias = 'A';
+
         foreach (var model in request.Answers.Keys)
         {
             string alias = $"Model {currentAlias}";
             aliases[model] = alias;
             reverseAliases[alias] = model;
             aliasList.Add($"{alias}: {request.Answers[model]}");
+            exampleRankingParts.Add(alias);
             currentAlias++;
         }
 
         var answersText = string.Join("\n\n", aliasList);
 
-        string promptTemplate = _configuration["Prompts:PeerReview"] ?? "Review: {0}\n\n{1}";
-        string formattedPrompt = string.Format(promptTemplate, request.Question, answersText);
+        // Create dynamic example ranking based on actual model count
+        // For 2 models: "Model A > Model B"
+        // For 3 models: "Model A > Model B > Model C"
+        var exampleRanking = string.Join(" > ", exampleRankingParts);
+
+        string promptTemplate = _configuration["Prompts:PeerReview"] ??
+            throw new InvalidOperationException("PeerReview prompt not configured.");
+
+        // Format with: {0}=question, {1}=answers, {2}=count, {3}=example ranking
+        string formattedPrompt = string.Format(promptTemplate,
+            request.Question,
+            answersText,
+            request.Answers.Count,
+            exampleRanking);
 
         try
         {
-            var llmResponse = await _openRouterService.QueryModelAsync(request.JudgeModel, formattedPrompt, apiKey);
+            var llmResponse = await _openRouterService.QueryModelAsync(
+                request.JudgeModel,
+                formattedPrompt,
+                apiKey);
 
             // 3. Parse Ranking and Calculate Scores
-            // Expected format: "[RANKING] Model A > Model C > Model B"
+            if (!llmResponse.Contains("[RANKING]"))
+            {
+                return StatusCode(500, new
+                {
+                    error = "Failed to parse ranking. The judge model did not return a valid ranking format.",
+                    raw = llmResponse
+                });
+            }
+
+            // Extract ranking part more robustly
+            var rankingStartIndex = llmResponse.IndexOf("[RANKING]") + "[RANKING]".Length;
+            var remainingText = llmResponse.Substring(rankingStartIndex).Trim();
+            var rankingPart = remainingText.Split('\n')[0].Trim();
+
             var scoreResults = new List<string>();
             var maxScore = request.Answers.Count;
+            var processedModels = new HashSet<string>();
 
-            if (llmResponse.Contains("[RANKING]"))
+            // Split by '>' for ranking levels
+            var rankedGroups = rankingPart.Split('>').Select(s => s.Trim()).ToList();
+            int currentScore = maxScore;
+
+            foreach (var group in rankedGroups)
             {
-                var rankingPart = llmResponse.Split("[RANKING]")[1].Split('\n')[0].Trim();
-                var rankedAliases = rankingPart.Split('>').Select(s => s.Trim()).ToList();
+                // Handle tied models (Model A = Model B)
+                var tiedAliases = group.Split('=').Select(s => s.Trim()).ToList();
 
-                int currentScore = maxScore;
-                foreach (var alias in rankedAliases)
+                foreach (var alias in tiedAliases)
                 {
-                    // Clean alias just in case (remove punctuation etc if needed)
                     var cleanAlias = alias.Trim();
+
                     if (reverseAliases.ContainsKey(cleanAlias))
                     {
                         var realModelName = reverseAliases[cleanAlias];
                         var shortName = realModelName.Split('/').Last();
                         scoreResults.Add($"{shortName}: {currentScore}");
-                        currentScore--;
+                        processedModels.Add(cleanAlias);
+                    }
+                    else
+                    {
+                        return StatusCode(500, new
+                        {
+                            error = $"Unknown model alias '{cleanAlias}' in ranking.",
+                            raw = llmResponse,
+                            rankingPart = rankingPart,
+                            expectedAliases = reverseAliases.Keys.ToList()
+                        });
                     }
                 }
-            }
-            else
-            {
-                // Fallback if format is missed: return raw response or 0? 
-                // Let's just return raw response for debugging if parsing fails.
-                return Content($"Failed to parse ranking. Raw: {llmResponse}");
+
+                currentScore--;
             }
 
-            // Prepare final output string
+            // Validate all models were ranked
+            if (processedModels.Count != request.Answers.Count)
+            {
+                var missingModels = reverseAliases.Keys.Except(processedModels).ToList();
+                return StatusCode(500, new
+                {
+                    error = "Not all models were included in the ranking.",
+                    missing = string.Join(", ", missingModels),
+                    processed = string.Join(", ", processedModels),
+                    expected = request.Answers.Count,
+                    actual = processedModels.Count,
+                    raw = llmResponse
+                });
+            }
+
             var finalOutput = string.Join("\n", scoreResults);
-            // Return JSON with scores and raw review
-            var jsonResult = new
+
+            return Json(new
             {
                 scores = finalOutput,
                 review = llmResponse
-            };
-            return Json(jsonResult);
-            // Note: removed previous Content returns
+            });
         }
         catch (HttpRequestException ex)
         {
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(500, new { error = $"HTTP request failed: {ex.Message}" });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new
+            {
+                error = $"An error occurred: {ex.Message}",
+                details = ex.ToString()
+            });
         }
     }
 

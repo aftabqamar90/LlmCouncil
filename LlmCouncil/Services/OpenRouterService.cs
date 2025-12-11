@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Polly;
 using Polly.Retry;
@@ -84,5 +85,94 @@ public class OpenRouterService : IOpenRouterService
         }
 
         throw new HttpRequestException("OpenRouter API response missing expected structure");
+    }
+
+    public async Task<string> GetChatFormatCompletionAsync(
+        string message,
+        string jsonFormat = null,
+        string model = "google/gemini-2.5-flash-lite-preview-09-2025",
+        int maxTokens = 10000,
+        double temperature = 0.1,
+        string apiKey = null)
+    {
+        try
+        {
+            if (jsonFormat is null || string.IsNullOrWhiteSpace(jsonFormat))
+                throw new ArgumentNullException(nameof(jsonFormat), "jsonFormat cannot be null or empty.");
+
+            var jsonSchema = JsonDocument.Parse(jsonFormat).RootElement;
+            var baseUrl = _configuration["OpenRouter:BaseUrl"] ?? throw new Exception("OpenRouter:BaseUrl is not configured.");
+            var defaultApiKey = _configuration["OpenRouter:ApiKey"];
+            var finalApiKey = apiKey ?? defaultApiKey;
+
+            var requestBody = new
+            {
+                model = model,
+                messages = new[]
+                {
+                    new
+                    {
+                        role = "user",
+                        content = new object[]
+                        {
+                            new
+                            {
+                                type = "text",
+                                text = message
+                            }
+                        }
+                    }
+                },
+                max_tokens = maxTokens,
+                temperature = temperature,
+                reasoning = new
+                {
+                    effort = "high"
+                },
+                include_reasoning = true,
+                response_format = new
+                {
+                    type = "json_schema",
+                    json_schema = new
+                    {
+                        name = jsonSchema.GetProperty("name").GetString(),
+                        strict = true,
+                        schema = jsonSchema.GetProperty("schema")
+                    }
+                }
+            };
+
+            var json = JsonSerializer.Serialize(requestBody);
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            _httpClient.DefaultRequestHeaders.Clear();
+            _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {finalApiKey}");
+
+            var response = await _httpClient.PostAsync(baseUrl, content);
+            var responseContent = await response.Content.ReadAsStringAsync();
+
+            if (response.IsSuccessStatusCode)
+            {
+                var responseJson = JsonDocument.Parse(responseContent);
+                if (responseJson.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
+                {
+                    var firstChoice = choices[0];
+                    if (firstChoice.TryGetProperty("message", out var messageElement))
+                    {
+                        if (messageElement.TryGetProperty("content", out var contentElement))
+                        {
+                            return contentElement.GetString() ?? string.Empty;
+                        }
+                    }
+                }
+                return string.Empty;
+            }
+
+            throw new Exception($"API Error: {response.StatusCode} - {responseContent}");
+        }
+        catch (Exception ee)
+        {
+            throw;
+        }
     }
 }
