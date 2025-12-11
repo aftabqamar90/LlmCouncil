@@ -1,4 +1,11 @@
+using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Polly;
+using Polly.Retry;
+using Polly.Fallback;
+using Polly.Wrap;
 
 namespace LlmCouncil.Services;
 
@@ -6,42 +13,76 @@ public class OpenRouterService : IOpenRouterService
 {
     private readonly HttpClient _httpClient;
     private readonly IConfiguration _configuration;
+    private readonly IAsyncPolicy<HttpResponseMessage> _policy;
 
     public OpenRouterService(HttpClient httpClient, IConfiguration configuration)
     {
         _httpClient = httpClient;
         _configuration = configuration;
+
+        var retryPolicy = Policy<HttpResponseMessage>
+            .Handle<HttpRequestException>()
+            .OrResult(r => !r.IsSuccessStatusCode)
+            .WaitAndRetryAsync(3, attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt)));
+
+        var fallbackPolicy = Policy<HttpResponseMessage>
+            .Handle<Exception>()
+            .FallbackAsync(new HttpResponseMessage
+            {
+                StatusCode = System.Net.HttpStatusCode.ServiceUnavailable,
+                Content = new StringContent("{\"error\": \"OpenRouter unavailable\"}")
+            });
+
+        _policy = Policy.WrapAsync(fallbackPolicy, retryPolicy);
     }
 
-    public async Task<string> QueryModelAsync(string model, string prompt, string apiKey)
+    public async Task<string?> QueryModelAsync(string model, string prompt, string apiKey)
     {
-        var url = _configuration["OpenRouter:BaseUrl"];
-        var requestMessage = new HttpRequestMessage(HttpMethod.Post, url);
-
-        requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        // requestMessage.Headers.Add("HTTP-Referer", "https://llmcouncil.local"); // Optional
-
-        var payload = new
+        var response = await _policy.ExecuteAsync(async () =>
         {
-            model = model,
-            messages = new[]
+            var url = _configuration["OpenRouter:BaseUrl"];
+            var requestMessage = new HttpRequestMessage(HttpMethod.Post, url);
+            requestMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+
+            var payload = new
             {
-                new { role = "user", content = prompt }
+                model = model,
+                messages = new[]
+                {
+                    new { role = "user", content = prompt }
+                }
+            };
+
+            requestMessage.Content = JsonContent.Create(payload);
+
+            var httpResponse = await _httpClient.SendAsync(requestMessage);
+
+            if (!httpResponse.IsSuccessStatusCode)
+            {
+                var errorContent = await httpResponse.Content.ReadAsStringAsync();
+                throw new HttpRequestException($"OpenRouter API Error: {httpResponse.StatusCode} - {errorContent}");
             }
-        };
 
-        requestMessage.Content = JsonContent.Create(payload);
+            return httpResponse;
+        });
 
-        var response = await _httpClient.SendAsync(requestMessage);
         var responseString = await response.Content.ReadAsStringAsync();
 
-        if (!response.IsSuccessStatusCode)
+        var json = JsonDocument.Parse(responseString);
+        if (json.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
         {
-            // Throwing exception to be caught by controller or global handler, 
-            // or we could return a result object. For now, let's throw simpler for this refactor.
-            throw new HttpRequestException($"OpenRouter API Error: {response.StatusCode} - {responseString}");
+            var message = choices[0].GetProperty("message");
+            if (message.TryGetProperty("content", out var content))
+            {
+                var contentString = content.GetString();
+                if (string.IsNullOrWhiteSpace(contentString))
+                {
+                    throw new HttpRequestException("OpenRouter API returned empty response");
+                }
+                return contentString;
+            }
         }
 
-        return responseString;
+        throw new HttpRequestException("OpenRouter API response missing expected structure");
     }
 }

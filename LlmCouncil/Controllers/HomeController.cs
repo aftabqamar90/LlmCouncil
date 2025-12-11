@@ -51,7 +51,7 @@ public class HomeController : Controller
 
         try
         {
-            
+
             string promptTemplate = _configuration["Prompts:EliteCouncil"] ?? "Default Prompt: {0}";
             string formattedPrompt = string.Format(promptTemplate, request.Prompt);
 
@@ -95,14 +95,14 @@ public class HomeController : Controller
         }
 
         var answersText = string.Join("\n\n", aliasList);
-        
+
         string promptTemplate = _configuration["Prompts:PeerReview"] ?? "Review: {0}\n\n{1}";
         string formattedPrompt = string.Format(promptTemplate, request.Question, answersText);
 
         try
         {
             var llmResponse = await _openRouterService.QueryModelAsync(request.JudgeModel, formattedPrompt, apiKey);
-            
+
             // 3. Parse Ranking and Calculate Scores
             // Expected format: "[RANKING] Model A > Model C > Model B"
             var scoreResults = new List<string>();
@@ -137,7 +137,8 @@ public class HomeController : Controller
             // Prepare final output string
             var finalOutput = string.Join("\n", scoreResults);
             // Return JSON with scores and raw review
-            var jsonResult = new {
+            var jsonResult = new
+            {
                 scores = finalOutput,
                 review = llmResponse
             };
@@ -201,6 +202,7 @@ public class HomeController : Controller
                         content = cnt.GetString();
                     }
                 }
+                throw new Exception();
             }
             catch
             {

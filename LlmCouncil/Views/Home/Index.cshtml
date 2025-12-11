@@ -200,8 +200,7 @@
                     model: model,
                     prompt: prompt
                 });
-
-                const content = response.data.choices[0].message.content;
+                const content = response.data;
                 const card = $(`#card-${safeId}`);
 
                 // Update card with success state
@@ -261,6 +260,7 @@
                 Question: prompt,
                 Answers: answersMap
             });
+            
             // Expect JSON { scores: "...", review: "..." }
             const data = response.data;
             const card = $(`#rank-card-${judgeId}`);
